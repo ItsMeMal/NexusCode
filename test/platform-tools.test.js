@@ -4,6 +4,10 @@ import { buildExternalCommandInvocation } from '../src/tools/grep.js';
 import { buildDockerArgs, getRuntimePlatformInfo, resolveCommandShell } from '../src/core/sandbox.js';
 import { buildSystemPrompt } from '../src/core/prompt.js';
 import { PermissionManager } from '../src/core/permission.js';
+import { grepTool } from '../src/tools/grep.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 describe('Cross-platform runtime', () => {
   it('identifies Windows and uses its configured command shell', () => {
@@ -53,6 +57,21 @@ describe('Cross-platform runtime', () => {
     assert.match(script, /& \$exe @\$argv/);
   });
 
+  it('searches files under working directories containing spaces', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus tools '));
+    try {
+      await fs.writeFile(path.join(cwd, 'quoted file.txt'), 'a "quoted" needle\\n');
+      const result = await grepTool.execute(
+        { pattern: '"quoted" needle', path: '.', include: '*.txt' },
+        { cwd }
+      );
+      assert.match(result, /quoted file\.txt/);
+      assert.match(result, /"quoted" needle/);
+    } finally {
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('uses direct executable arguments on macOS and Linux', () => {
     for (const platform of ['darwin', 'linux']) {
       const invocation = buildExternalCommandInvocation('rg', ['--glob', '*.js'], platform, {});
@@ -63,7 +82,7 @@ describe('Cross-platform runtime', () => {
   it('preserves Windows Docker mount paths as one argument', () => {
     const args = buildDockerArgs('npm test', 'C:\\Users\\Public\\My Project');
     assert.equal(args[args.indexOf('-v') + 1], 'C:/Users/Public/My Project:/workspace');
-    assert.deepEqual(args.slice(-3), ['alpine:latest', 'sh', '-lc'].concat(args.slice(-1)).slice(-4));
+    assert.deepEqual(args.slice(-4), ['alpine:latest', 'sh', '-lc', 'npm test']);
   });
 
   it('adds the actual host OS and shell to the model system prompt', () => {
