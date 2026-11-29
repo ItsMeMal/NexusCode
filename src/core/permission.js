@@ -111,6 +111,10 @@ export class PermissionManager {
             reason: `Bash command "${cmd}" is blocked in plan mode (read-only). Switch to /build to execute.`
           };
         }
+        return {
+          action: 'allow',
+          reason: 'Read-only shell inspection is allowed in plan mode.'
+        };
       }
     }
 
