@@ -31,7 +31,7 @@ export function buildSystemPrompt(options = {}) {
     '- Prefer the built-in file tools (read_file, grep, glob, write_file, edit_file) for workspace files instead of shell-specific utilities.',
     '- Use bash only for operations that need a terminal or installed project command. Check whether optional binaries exist before relying on them, and choose a portable fallback when unavailable.',
     '- Keep paths platform-neutral in code: use the language path API rather than hard-coded slash or drive-letter assumptions.'
-  ].join('\\n');
+  ].join('\n');
   const modeDirective = mode === 'plan'
     ? '## CURRENT MODE: PLAN (READ-ONLY)\nYou may inspect and analyze, but must not modify files or external state.'
     : mode === 'auto'
