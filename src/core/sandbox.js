@@ -1,4 +1,32 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
+
+export function getRuntimePlatformInfo({ platform = process.platform, env = process.env } = {}) {
+  const os = platform === 'win32' ? 'Windows'
+    : platform === 'darwin' ? 'macOS'
+      : platform === 'linux' ? 'Linux'
+        : platform;
+  const shellPath = env.NEXUS_SHELL || env.SHELL ||
+    (platform === 'win32' ? env.ComSpec || 'cmd.exe' : '/bin/sh');
+  const shell = platform === 'win32'
+    ? shellPath.split(/[\\/]/).pop().replace(/\.exe$/i, '')
+    : shellPath.split('/').pop();
+  return { platform, os, shell, shellPath };
+}
+
+export function resolveCommandShell(ctx = {}) {
+  return ctx.shell || process.env.NEXUS_SHELL || process.env.SHELL ||
+    (process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/sh');
+}
+
+export function buildDockerArgs(command, cwd) {
+  const mountPath = String(cwd).replace(/\\/g, '/');
+  return [
+    'run', '--rm', '--network', 'none',
+    '-v', `${mountPath}:/workspace`,
+    '-w', '/workspace',
+    'alpine:latest', 'sh', '-lc', String(command)
+  ];
+}
 
 function killProcessTree(pid) {
   if (!pid) return;
@@ -47,7 +75,7 @@ function killProcessTree(pid) {
 
 export async function isDockerAvailable() {
   return new Promise((resolve) => {
-    exec('docker --version', { windowsHide: true }, (err) => {
+    execFile('docker', ['--version'], { windowsHide: true }, (err) => {
       resolve(!err);
     });
   });
@@ -67,15 +95,10 @@ export async function executeBash(command, ctx = {}) {
 
   if (signal?.aborted) return 'Error: Command cancelled by user.';
 
-  let actualCommand = command;
-  let actualCwd = cwd;
+  let dockerEnabled = false;
   if (useDocker) {
-    const available = await isDockerAvailable();
+    dockerEnabled = await isDockerAvailable();
     if (signal?.aborted) return 'Error: Command cancelled by user.';
-    if (available) {
-      actualCommand = buildDockerCommand(command, cwd);
-      actualCwd = process.cwd(); // docker handles cwd
-    }
   }
 
   return new Promise((resolve) => {
@@ -93,16 +116,14 @@ export async function executeBash(command, ctx = {}) {
       signal?.removeEventListener('abort', onAbort);
     };
 
-    child = exec(
-      actualCommand,
-      {
-        cwd: actualCwd,
-        timeout,
-        maxBuffer: 2 * 1024 * 1024,
-        windowsHide: true,
-        detached: process.platform !== 'win32'
-      },
-      (err, stdout, stderr) => {
+    const execOptions = {
+      cwd: dockerEnabled ? process.cwd() : cwd,
+      timeout,
+      maxBuffer: 2 * 1024 * 1024,
+      windowsHide: true,
+      detached: process.platform !== 'win32'
+    };
+    const onComplete = (err, stdout, stderr) => {
         cleanup();
         const out = (stdout || '').replace(/\x1B\[[0-9;]*m/g, '').trim();
         const errOutput = (stderr || '').trim();
@@ -136,8 +157,13 @@ export async function executeBash(command, ctx = {}) {
           return;
         }
         resolve(out || errOutput);
-      }
-    );
+      };
+
+    // Docker is launched with argv instead of a shell command. This avoids
+    // cmd.exe quoting/drive-letter problems on Windows and preserves spaces.
+    child = dockerEnabled
+      ? execFile('docker', buildDockerArgs(command, cwd), execOptions, onComplete)
+      : exec(command, { ...execOptions, shell: resolveCommandShell(ctx) }, onComplete);
 
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
