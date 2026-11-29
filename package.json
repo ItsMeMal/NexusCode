@@ -17,13 +17,13 @@
   "scripts": {
     "start": "node src/cli.js",
     "server": "node src/server.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test",
     "tui": "node src/tui.js",
     "eval": "node evals/eval_runner.js",
     "pack:check": "npm pack --dry-run"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
