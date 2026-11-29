@@ -54,7 +54,7 @@ describe('Cross-platform runtime', () => {
     assert.match(script, /quote''and spaces/);
     assert.match(script, /C:\\Project Folder\\file\.ts/);
     assert.match(script, /'; exit 0'/);
-    assert.match(script, /& \$exe @\$argv/);
+    assert.match(script, /& \$exe @argv/);
   });
 
   it('searches files under working directories containing spaces', async () => {
