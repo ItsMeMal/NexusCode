@@ -88,10 +88,42 @@ Extend the workflow with:
 
 ## Requirements
 
-- **Node.js 20 or newer**
+- **Node.js 22 or newer**
 - npm
 - Git (recommended for workspace snapshots and undo/redo)
 - Docker (optional; enables the Docker-backed execution sandbox)
+
+## Supported operating systems
+
+NexusCode supports **Windows, macOS, and Linux**. The CLI and file tools use Node.js APIs; terminal commands follow the host shell detected at runtime.
+
+| OS | Supported terminal environments |
+|---|---|
+| Windows 10/11 | PowerShell, Command Prompt, or Git Bash when configured |
+| macOS | zsh, bash, or another POSIX-compatible shell |
+| Linux | bash, sh, zsh, or another POSIX-compatible shell |
+
+On Windows, PowerShell/CMD command shims are handled separately when NexusCode invokes tools such as ripgrep and TypeScript diagnostics. Ripgrep is optional: file search falls back to the built-in Node.js implementation when it is unavailable. Set `NEXUS_SHELL` to choose a specific terminal shell for the `bash` tool.
+
+Examples:
+
+**PowerShell**
+```powershell
+Set-Location C:\path\to\your-project
+nexuscode
+```
+
+**Command Prompt**
+```bat
+cd /d C:\path\to\your-project
+nexuscode
+```
+
+**macOS / Linux**
+```sh
+cd /path/to/your-project
+nexuscode
+```
 
 ## Installation
 
