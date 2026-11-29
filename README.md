@@ -6,7 +6,7 @@ NexusCode brings AI models, tools, MCP servers, plugins, and specialist agents i
 
 [![CI](https://github.com/ItsMeMal/NexusCode/actions/workflows/ci.yml/badge.svg)](https://github.com/ItsMeMal/NexusCode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 
 ---
 
