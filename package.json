@@ -17,10 +17,11 @@
   "scripts": {
     "start": "node src/cli.js",
     "server": "node src/server.js",
-    "test": "node --test",
+    "test": "node scripts/run-tests.js",
     "tui": "node src/tui.js",
     "eval": "node evals/eval_runner.js",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "test:e2e": "node test/e2e_test.mjs"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -54,4 +55,4 @@
   "publishConfig": {
     "access": "public"
   }
-}
+}\n
