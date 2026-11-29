@@ -145,7 +145,7 @@ export class Spinner {
             : this.mood === 'working' ? c.amber : c.brand;
       const mascot = faceColor + '(' + pose.face + ')' + c.reset +
         ' ' + c.amber + pose.sparkle + c.reset;
-      const line = `\r  ${c.dim}Nexi${c.reset} ${mascot}  ${c.bold}${label}${c.reset} ${c.dim}· ${elapsed}s${c.reset}`;
+      const line = `\r  ${c.dim}Nexus${c.reset} ${mascot}  ${c.bold}${label}${c.reset} ${c.dim}· ${elapsed}s${c.reset}`;
       process.stdout.write(line + '\x1b[K');
       this.frameIndex++;
     }, 125);
@@ -218,7 +218,7 @@ export async function renderStartupAnimation({
     for (const stage of stages) {
       const pose = getMascotPose(stage.mood, stage.frame);
       const label = clipTerminalText(
-        'NEXI  (' + pose.face + ') ' + pose.sparkle + '  ' + stage.label,
+        'NEXUS  (' + pose.face + ') ' + pose.sparkle + '  ' + stage.label,
         width
       );
       const color = stage.mood === 'success' ? c.green : c.brand;
@@ -329,7 +329,7 @@ export function renderBanner({ sessionId, mode, model, gitBranch = 'clean' }) {
     );
     console.log(
       '  ' + c.brand + mascot[1] + c.reset + '    ' +
-      c.magenta + c.bold + 'NEXI' + c.reset + '  ' +
+      c.magenta + c.bold + 'NEXUS' + c.reset + '  ' +
       c.dim + 'terminal companion' + c.reset
     );
     console.log(
@@ -344,7 +344,7 @@ export function renderBanner({ sessionId, mode, model, gitBranch = 'clean' }) {
   } else {
     console.log('  ' + c.bold + c.brightWhite + 'NEXUSCODE' + c.reset + '  ' + c.dim + 'v' + APP_VERSION + c.reset);
     for (const line of mascot) console.log('  ' + c.brand + line + c.reset);
-    console.log('  ' + c.magenta + c.bold + 'NEXI' + c.reset + '  ' + c.dim + 'terminal companion' + c.reset);
+    console.log('  ' + c.magenta + c.bold + 'NEXUS' + c.reset + '  ' + c.dim + 'terminal companion' + c.reset);
     console.log('  ' + c.green + '● ONLINE' + c.reset + '  ' + c.dim + modeLabel + c.reset);
   }
 
