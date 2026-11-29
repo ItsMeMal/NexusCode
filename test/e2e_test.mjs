@@ -1,7 +1,16 @@
 import { createNexusServer } from '../src/server.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+function withTimeout(promise, timeoutMs, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), timeoutMs);
+    })
+  ]).finally(() => clearTimeout(timer));
 }
 
 async function requestText(url, { method = 'GET', data = null, headers = {} } = {}) {
@@ -16,7 +25,7 @@ async function requestText(url, { method = 'GET', data = null, headers = {} } = 
   return response.text();
 }
 
-async function readSSEUntilDone(url, signal) {
+async function readSSEUntilDone(url, signal, onConnected = () => {}) {
   const response = await fetch(url, {
     headers: { Accept: 'text/event-stream' },
     signal
@@ -24,6 +33,7 @@ async function readSSEUntilDone(url, signal) {
   if (!response.ok || !response.body) {
     throw new Error(`SSE connection failed: HTTP ${response.status}`);
   }
+  onConnected();
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -41,18 +51,19 @@ async function readSSEUntilDone(url, signal) {
 }
 
 async function testE2E() {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'nexuscode-e2e-'));
   const mockChat = async (_messages, _tools, options = {}) => {
     options.onToken?.('hello world');
     return { role: 'assistant', content: 'hello world' };
   };
-
   const server = createNexusServer({
-    port: 4199,
+    workingDir: workspace,
+    port: 0,
     host: '127.0.0.1',
     chatFn: mockChat
   });
-  await server.start();
-  const url = 'http://127.0.0.1:4199';
+  const info = await server.start();
+  const url = info.url;
   let passed = 0;
   let failed = 0;
 
@@ -91,11 +102,14 @@ async function testE2E() {
 
     console.log('\\n▶ Test 4: SSE stream receives events from a message');
     const sseController = new AbortController();
+    let resolveConnected;
+    const connected = new Promise(resolve => { resolveConnected = resolve; });
     const ssePromise = readSSEUntilDone(
       `${url}/session/${session.id}/events`,
-      sseController.signal
+      sseController.signal,
+      resolveConnected
     );
-    await sleep(150);
+    await withTimeout(connected, 5000, 'SSE connection was not established');
 
     const msgOut = await requestText(`${url}/session/${session.id}/message`, {
       method: 'POST',
@@ -105,15 +119,12 @@ async function testE2E() {
     assert(msgData.accepted === true, 'POST /message returns accepted:true');
     assert(msgData.status === 'running', 'status is running');
 
-    const sseOutput = await Promise.race([
-      ssePromise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('SSE stream did not finish')), 10000))
-    ]);
+    const sseOutput = await withTimeout(ssePromise, 10000, 'SSE stream did not finish');
     sseController.abort();
     assert(sseOutput.includes('event: text.delta'), 'SSE received text.delta event');
     assert(sseOutput.includes('event: done'), 'SSE received done event');
 
-    console.log('\\n▶ Test 5: POST /permission/:id returns an error for unknown ID');
+    console.log('\\n▶ Test 5: POST /permission/:id rejects an unknown ID');
     const permOut = await requestText(`${url}/permission/nonexistent`, {
       method: 'POST',
       data: JSON.stringify({ allow: true })
@@ -133,17 +144,18 @@ async function testE2E() {
 
     console.log('\\n▶ Test 8: auth token enforcement');
     const serverWithToken = createNexusServer({
-      port: 4200,
+      workingDir: workspace,
+      port: 0,
       host: '127.0.0.1',
       token: 'test-token'
     });
-    await serverWithToken.start();
+    const tokenInfo = await serverWithToken.start();
     try {
-      const noAuth = await requestText('http://127.0.0.1:4200/session');
+      const noAuth = await requestText(`${tokenInfo.url}/session`);
       const noAuthData = JSON.parse(noAuth);
       assert(noAuthData.error && noAuthData.error.includes('Unauthorized'), 'missing token is rejected');
 
-      const withAuth = await requestText('http://127.0.0.1:4200/session', {
+      const withAuth = await requestText(`${tokenInfo.url}/session`, {
         headers: { Authorization: 'Bearer test-token' }
       });
       const withAuthData = JSON.parse(withAuth);
@@ -153,6 +165,7 @@ async function testE2E() {
     }
   } finally {
     await server.close();
+    await fs.rm(workspace, { recursive: true, force: true });
   }
 
   console.log(`\\n${'═'.repeat(50)}`);
