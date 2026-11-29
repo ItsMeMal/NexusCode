@@ -19,4 +19,5 @@ jobs:
       - run: npm ci
       - run: node --check src/cli.js
       - run: npm test
+      - run: npm run test:e2e
       - run: npm run eval
