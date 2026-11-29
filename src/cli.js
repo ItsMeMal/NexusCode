@@ -453,7 +453,7 @@ async function runInteractive(parsed) {
         tokenStreamStarted = false;
       }
       const pose = getMascotPose('interrupted');
-      console.log('  ' + c.amber + 'Nexi (' + pose.face + ') ' + pose.sparkle + '  Turn interrupted.' + c.reset + '\n');
+      console.log('  ' + c.amber + 'Nexus (' + pose.face + ') ' + pose.sparkle + '  Turn interrupted.' + c.reset + '\n');
     };
 
     const requestAbort = () => {
@@ -498,7 +498,7 @@ async function runInteractive(parsed) {
         onAccepted: () => {
           messageAccepted = true;
           if (interruptRequested) return requestAbort();
-          spinner.update('Nexi is composing a response...', 'typing');
+          spinner.update('Nexus is composing a response...', 'typing');
         },
         onInterrupt: () => {
           if (interruptRequested) spinner.update('Waiting for the active operation to stop…');
@@ -513,7 +513,7 @@ async function runInteractive(parsed) {
           if (!tokenStreamStarted) {
             spinner.stop(true);
             const pose = getMascotPose('typing', 1);
-            console.log('\n  ' + c.brand + '✦' + c.reset + ' ' + c.bold + c.brightWhite + 'Nexi' + c.reset + ' ' + c.magenta + '(' + pose.face + ')' + c.reset + ' ' + c.dim + '›' + c.reset + '\n');
+            console.log('\n  ' + c.brand + '✦' + c.reset + ' ' + c.bold + c.brightWhite + 'Nexus' + c.reset + ' ' + c.magenta + '(' + pose.face + ')' + c.reset + ' ' + c.dim + '›' + c.reset + '\n');
             tokenStreamStarted = true;
           }
           process.stdout.write(tok);
@@ -1298,7 +1298,7 @@ async function runInteractive(parsed) {
           fs.writeFileSync(configPath, JSON.stringify(defaultConfig, null, 2), 'utf8');
         }
 
-        console.log(`\n  ${c.green}✔ Workspace initialized for Nexus Agent.${c.reset}`);
+        console.log(`\n  ${c.green}✔ Workspace initialized for NexusCode.${c.reset}`);
         console.log(`  ${c.dim}Directories:${c.reset} .agent/{agents, commands, plugins, sessions}`);
         console.log(`  ${c.dim}Config:${c.reset}      agent.config.json\n`);
       } catch (err) {
