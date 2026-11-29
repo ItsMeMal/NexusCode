@@ -1,42 +1,79 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { assertPathWithinCwd } from '../core/permission.js';
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.cache', 'dist', 'build']);
 const MAX_OUTPUT_LENGTH = 8000;
 
 /**
- * Check if a binary command is available in PATH.
- * @param {string} cmd - Command name (e.g., 'rg', 'tsc')
- * @returns {Promise<boolean>} true if available
+ * Build a shell-free executable invocation on every OS. Windows .cmd/.bat
+ * shims (for example tsc.cmd) are launched through PowerShell with arguments
+ * encoded as data, never interpolated into a command string.
  */
-function isBinaryAvailable(cmd) {
-  return new Promise((resolve) => {
-    exec(`where ${cmd} 2>nul`, { windowsHide: true }, (err, stdout) => {
-      resolve(!err && stdout.trim().length > 0);
-    });
-  });
+function quotePowerShell(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+export function buildExternalCommandInvocation(command, args = [], platform = process.platform, env = process.env) {
+  if (platform !== 'win32') {
+    return { file: command, args: [...args] };
+  }
+
+  const script = [
+    "$exe = " + quotePowerShell(command),
+    "$argv = @(" + args.map(quotePowerShell).join(', ') + ")",
+    "try {",
+    "  & $exe @argv",
+    "  if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }",
+    "  if ($?) { exit 0 }",
+    "  exit 1",
+    "} catch {",
+    "  [Console]::Error.WriteLine($_.Exception.Message)",
+    "  exit 127",
+    "}"
+  ].join("\n");
+
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return {
+    file: env.NEXUS_POWERSHELL || 'powershell.exe',
+    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]
+  };
 }
 
 /**
- * Execute a command and return its output.
- * @param {string} cmd - Command to run
- * @param {string} cwd - Working directory
- * @returns {Promise<{stdout, stderr, exitCode}>}
+ * Execute a native program without passing user-controlled arguments through
+ * a shell. This works with native binaries on Unix and .exe/.cmd shims on Windows.
  */
-function execCommand(cmd, cwd) {
+function runExternalCommand(command, args, cwd) {
+  const invocation = buildExternalCommandInvocation(command, args);
   return new Promise((resolve) => {
-    exec(cmd, { cwd, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(invocation.file, invocation.args, {
+      cwd,
+      windowsHide: true,
+      maxBuffer: 2 * 1024 * 1024,
+      encoding: 'utf8'
+    }, (err, stdout, stderr) => {
+      const code = typeof err?.code === 'number'
+        ? err.code
+        : err?.code === 'ENOENT' ? 127 : (err ? 1 : 0);
       resolve({
         stdout: stdout || '',
         stderr: stderr || '',
-        exitCode: err ? err.code || 1 : 0
+        exitCode: code
       });
     });
   });
 }
 
+/**
+ * Check whether a binary or platform command shim is available in PATH.
+ * @param {string} cmd - Command name (e.g., 'rg', 'tsc')
+ */
+export async function isBinaryAvailable(cmd) {
+  const result = await runExternalCommand(cmd, ['--version'], process.cwd());
+  return result.exitCode === 0;
+}
 /**
  * Find files respecting .gitignore using ripgrep or fallback.
  * @param {string} baseDir - Base directory
@@ -49,11 +86,8 @@ async function findFilesWithRipgrep(baseDir, pattern) {
   
   if (hasRg) {
     // Use ripgrep to find files, respecting .gitignore
-    const { stdout } = await execCommand(
-      `rg --files --glob "${pattern}"`,
-      baseDir
-    );
-    return stdout.trim().split(/\r?\n/).filter(Boolean).map(p => p.replace(/\\/g, '/'));
+    const { stdout } = await runExternalCommand('rg', ['--files', '--glob', pattern], baseDir);
+    return stdout.trim().split(/\r?\n/).filter(Boolean).map(p => path.resolve(baseDir, p));
   }
   
   // Fallback: manual file finding (respects basic ignored dirs)
@@ -71,7 +105,7 @@ async function findFilesWithRipgrep(baseDir, pattern) {
           const relPath = path.relative(baseDir, fullPath).replace(/\\/g, '/');
           // Simple glob matching
           if (matchGlob(relPath, pattern)) {
-            files.push(relPath);
+            files.push(fullPath);
           }
         }
       }
@@ -124,8 +158,9 @@ async function runLSPDiagnostics(filePath, baseDir) {
   if (['.ts', '.tsx', '.js', '.jsx'].includes(ext)) {
     const hasTsc = await isBinaryAvailable('tsc');
     if (hasTsc) {
-      const { stdout, stderr, exitCode } = await execCommand(
-        `tsc --noEmit --strict false "${filePath}" 2>&1`,
+      const { stdout, stderr, exitCode } = await runExternalCommand(
+        'tsc',
+        ['--noEmit', '--strict', 'false', filePath],
         baseDir
       );
       if (exitCode !== 0 || stderr) {
@@ -138,8 +173,9 @@ async function runLSPDiagnostics(filePath, baseDir) {
   if (ext === '.py') {
     const hasPyright = await isBinaryAvailable('pyright');
     if (hasPyright) {
-      const { stdout, stderr, exitCode } = await execCommand(
-        `pyright "${filePath}" 2>&1`,
+      const { stdout, stderr, exitCode } = await runExternalCommand(
+        'pyright',
+        [filePath],
         baseDir
       );
       if (exitCode !== 0 || stderr) {
@@ -195,14 +231,12 @@ export const grepTool = {
     const hasRg = await isBinaryAvailable('rg');
 
     if (hasRg) {
-      // Use ripgrep for fast, gitignore-aware search
-      let rgCmd = `rg --line-number --no-heading --color never "${pattern}"`;
-      if (include) {
-        rgCmd += ` --glob "${include}"`;
-      }
-      rgCmd += ` "${resolvedTarget}"`;
-      
-      const { stdout, stderr, exitCode } = await execCommand(rgCmd, baseDir);
+      // Pass every argument separately so spaces, quotes, regex syntax, and
+      // Windows path separators are preserved without shell interpolation.
+      const rgArgs = ['--line-number', '--no-heading', '--color', 'never'];
+      if (include) rgArgs.push('--glob', include);
+      rgArgs.push('--', pattern, resolvedTarget);
+      const { stdout, stderr, exitCode } = await runExternalCommand('rg', rgArgs, baseDir);
       
       if (exitCode === 1) {
         return `No matches found for pattern "${pattern}".`;
@@ -234,7 +268,7 @@ export const grepTool = {
       if (stat.isFile()) {
         candidateFiles = [resolvedTarget];
       } else if (stat.isDirectory()) {
-        candidateFiles = await findFilesWithRipgrep(baseDir, include || '**/*');
+        candidateFiles = await findFilesWithRipgrep(resolvedTarget, include || '**/*');
       }
     } catch (err) {
       return `Error accessing path "${targetPath}": ${err.message}`;
