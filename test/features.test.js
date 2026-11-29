@@ -430,7 +430,7 @@ describe('npm CLI package metadata', () => {
     assert.equal(manifest.publishConfig?.access, 'public');
     assert.equal(Object.hasOwn(manifest.bin || {}, 'nexus'), false);
     assert.ok(manifest.files.includes('src/'));
-    assert.ok(manifest.engines.node.includes('20'));
+    assert.ok(manifest.engines.node.includes('22'));
   });
 });
 
