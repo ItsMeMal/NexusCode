@@ -104,7 +104,7 @@ export class PermissionManager {
         const cmd = (args.command || '').trim();
         const hasShellOperators = /[;&|<>\x60$\r\n]/.test(cmd);
         const isSafeRead = !hasShellOperators &&
-          /^(git\s+(?:status|diff|log|branch)|dir|ls\b|cat\b)/.test(cmd);
+          /^(git\s+(?:status|diff|log|branch)|dir\b|ls\b|cat\b|type\b|pwd\b|Get-ChildItem\b|Get-Content\b|Get-Location\b)/i.test(cmd);
         if (!isSafeRead) {
           return {
             action: 'deny',
