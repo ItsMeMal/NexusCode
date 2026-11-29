@@ -1143,7 +1143,7 @@ function NexusTUIApp({ client, snapshotManager }) {
         setMessages(prev => [
           ...prev,
           { role: 'user', content: trimmed },
-          { role: 'assistant', content: '✔ Workspace berhasil diinisialisasi untuk Nexus Agent (.agent/{agents, commands, plugins, sessions}).' }
+          { role: 'assistant', content: '✔ Workspace berhasil diinisialisasi untuk NexusCode (.agent/{agents, commands, plugins, sessions}).' }
         ]);
       } catch (err) {
         setMessages(prev => [...prev, { role: 'user', content: trimmed }, { role: 'assistant', content: `Gagal inisialisasi: ${err.message}` }]);
