@@ -10,6 +10,12 @@ function validSkillName(name) {
   return /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(String(name || ''));
 }
 
+function isWithinDirectory(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative === '' ||
+    (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
 /**
  * Load project-scoped skills from NexusCode and Claude-compatible locations.
  * Supported layouts:
@@ -23,10 +29,28 @@ function validSkillName(name) {
 export function loadWorkspaceSkills(workingDir = process.cwd()) {
   const workspace = path.resolve(workingDir);
   const discovered = new Map();
+  let realWorkspace;
+
+  try {
+    realWorkspace = fs.realpathSync(workspace);
+  } catch {
+    return [];
+  }
 
   for (const relativeRoot of SKILL_ROOTS) {
     const root = path.resolve(workspace, relativeRoot);
-    if (!root.startsWith(workspace + path.sep) || !fs.existsSync(root)) continue;
+    let realRoot;
+
+    try {
+      const rootStat = fs.lstatSync(root);
+      if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) continue;
+      realRoot = fs.realpathSync(root);
+      // macOS may expose temporary directories through /var -> /private/var.
+      // Compare canonical paths so valid workspaces are not rejected.
+      if (!isWithinDirectory(realWorkspace, realRoot)) continue;
+    } catch {
+      continue;
+    }
 
     let entries = [];
     try {
@@ -57,7 +81,7 @@ export function loadWorkspaceSkills(workingDir = process.cwd()) {
         const stat = fs.lstatSync(filePath);
         if (!stat.isFile() || stat.isSymbolicLink()) continue;
         const realPath = fs.realpathSync(filePath);
-        if (!realPath.startsWith(root + path.sep)) continue;
+        if (!isWithinDirectory(realRoot, realPath)) continue;
 
         const content = fs.readFileSync(realPath, 'utf8').trim();
         if (!content) continue;
