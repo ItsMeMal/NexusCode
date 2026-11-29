@@ -316,4 +316,4 @@ export async function runDiagnostics(filePath, baseDir) {
   return '';
 }
 
-export { runLSPDiagnostics, isBinaryAvailable };
+export { runLSPDiagnostics };
